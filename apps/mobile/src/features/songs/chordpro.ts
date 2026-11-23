@@ -28,7 +28,8 @@ export const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb',
 const FLAT_MAJOR = new Set([5, 10, 3, 8, 1, 6]);
 const FLAT_MINOR = new Set([2, 7, 0, 5, 10, 3]);
 
-const CHORD_RE = /^([A-G](?:#|b)?)([^/\s]*)(?:\/([A-G](?:#|b)?))?$/;
+// O resto do acorde pode ter parênteses com barra dentro, como A7(4/9).
+const CHORD_RE = /^([A-G](?:#|b)?)((?:\([^)\s]*\)|[^/\s(])*)(?:\/([A-G](?:#|b)?))?$/;
 const SECTION_NAMES: Record<string, string> = {
   soc: 'Refrão', start_of_chorus: 'Refrão',
   sov: 'Verso', start_of_verse: 'Verso',
@@ -69,7 +70,8 @@ export function isChord(token: string): boolean {
   const m = CHORD_RE.exec(token);
   if (!m) return false;
   // O resto do acorde só pode ter números, m, maj, sus, dim, aug, add, +, -, º, °, (, ), parênteses e vírgulas.
-  return /^(m|maj|min|sus|dim|aug|add|M|[0-9]|\+|-|º|°|\(|\)|,|b|#)*$/.test(m[2]);
+  const rest = m[2].replace(/\(([0-9]|b|#|\+|-|\/|,|M|maj|add|sus|dim|aug)*\)/g, '');
+  return /^(m|maj|min|sus|dim|aug|add|M|[0-9]|\+|-|º|°|\(|\)|,|b|#)*$/.test(rest);
 }
 
 /** Troca o tom de um acorde. Se não for acorde (ex.: "x2"), devolve como está. */
@@ -177,12 +179,28 @@ function isChordLine(line: string): boolean {
   return tokens.length > 0 && tokens.every((t) => isChord(t) || /^\(?x\d+\)?$/i.test(t) || t === '|');
 }
 
-/** "Refrão:", "[Refrão]", "REFRÃO" viram {c: Refrão}. */
-function sectionLabel(line: string): string | null {
-  const m = /^\s*\[?\s*(intro|introdução|verso|estrofe|parte|pré-refrão|pre-refrão|refrão|refrao|coro|ponte|final|solo|interlúdio)\b([^\]:]*)\]?\s*:?\s*$/i.exec(line);
-  if (!m) return null;
-  const text = (m[1] + m[2]).trim().toLowerCase();
-  return text.charAt(0).toUpperCase() + text.slice(1);
+type SectionHit = { label: string; chords: string | null };
+
+function capitalize(text: string): string {
+  const t = text.replace(/\s+/g, ' ').trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+}
+
+/**
+ * "Refrão:", "[Refrão]", "REFRÃO", "[Primeira Parte]" viram {c: …}.
+ * No site de cifra a introdução vem com os acordes na mesma linha: "[Intro] E  B  C#m".
+ */
+function sectionLabel(line: string): SectionHit | null {
+  const plain = /^\s*\[?\s*((?:(?:primeira|segunda|terceira|quarta|quinta)\s+)?(?:intro|introdução|verso|estrofe|parte|pré-refrão|pre-refrão|pré refrão|refrão|refrao|coro|ponte|final|solo|interlúdio|interludio))\b([^\]:]*)\]?\s*:?\s*$/i.exec(line);
+  if (plain) return { label: capitalize(plain[1] + plain[2]), chords: null };
+
+  const bracket = /^\s*\[([^\]]{1,30})\]\s*(.*)$/.exec(line);
+  if (!bracket) return null;
+  const inner = bracket[1].trim();
+  const rest = bracket[2].trim();
+  if (isChord(inner) || !/^[A-Za-zÀ-ÿ0-9\sºª-]+$/.test(inner) || !/[A-Za-zÀ-ÿ]{3}/.test(inner)) return null;
+  if (rest && !isChordLine(rest)) return null;
+  return { label: capitalize(inner), chords: rest || null };
 }
 
 /**
@@ -192,12 +210,14 @@ function sectionLabel(line: string): string | null {
 export function chordsOverLyricsToChordPro(source: string): string {
   const lines = source.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
   const out: string[] = [];
+  const onlyChords = (line: string) => line.trim().split(/\s+/).map((c) => `[${c}]`).join(' ');
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i].replace(/\s+$/, '');
     const section = sectionLabel(line);
     if (section) {
-      out.push(`{c: ${section}}`);
+      out.push(`{c: ${section.label}}`);
+      if (section.chords) out.push(onlyChords(section.chords));
       continue;
     }
     if (!isChordLine(line)) {
@@ -213,7 +233,7 @@ export function chordsOverLyricsToChordPro(source: string): string {
 
     const next = lines[i + 1]?.replace(/\s+$/, '') ?? '';
     if (!next.trim() || isChordLine(next) || sectionLabel(next)) {
-      out.push(chords.map((c) => `[${c.chord}]`).join(' ')); // linha só de acordes (introdução, solo)
+      out.push(onlyChords(line)); // linha só de acordes (introdução, solo)
       continue;
     }
 
@@ -234,4 +254,138 @@ export function chordsOverLyricsToChordPro(source: string): string {
 export function looksLikeChordsOverLyrics(source: string): boolean {
   if (/\[[A-G][^\]]*\]/.test(source)) return false;
   return source.split('\n').some((l) => l.trim() && isChordLine(l));
+}
+
+/** Escreve o tom como nos botões do Ministre (C, C#, D, Eb…), com "m" se for menor. */
+function normalizeKey(note: string, minor: boolean): string | null {
+  const i = noteIndex(note);
+  return i === null ? null : KEYS[i] + (minor ? 'm' : '');
+}
+
+/** Separa "C#m" em nota "C#" e menor = true (para os botões do tom). */
+export function splitKey(key: string): { note: string; minor: boolean } {
+  const minor = /m$/.test(key);
+  return { note: minor ? key.slice(0, -1) : key, minor };
+}
+
+// Acordes de cada tom: grau (semitons a partir da tônica) → maior (M), menor (m) ou diminuto (d).
+const MAJOR_DEGREES: Record<number, string> = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm', 11: 'd' };
+const MINOR_DEGREES: Record<number, string> = { 0: 'm', 2: 'd', 3: 'M', 5: 'm', 7: 'M', 8: 'M', 10: 'M' };
+
+/** Descobre o tom pelos acordes da cifra (os que mais combinam, valendo mais o primeiro e o último). */
+export function guessKey(chordpro: string): string | null {
+  const found: { root: number; quality: string }[] = [];
+  const re = /\[([^\]]+)\]/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(chordpro))) {
+    const token = m[1].trim();
+    const c = CHORD_RE.exec(token);
+    if (!c || !isChord(token)) continue;
+    const root = noteIndex(c[1]);
+    if (root === null) continue;
+    const quality = /dim|º|°/.test(c[2]) ? 'd' : /^m(?!aj)/.test(c[2]) ? 'm' : 'M';
+    found.push({ root, quality });
+  }
+  if (!found.length) return null;
+
+  let best: { score: number; key: string } | null = null;
+  for (let tonic = 0; tonic < 12; tonic++) {
+    for (const minor of [false, true]) {
+      const degrees = minor ? MINOR_DEGREES : MAJOR_DEGREES;
+      const tonicQuality = minor ? 'm' : 'M';
+      let score = 0;
+      for (const { root, quality } of found) {
+        const degree = (root - tonic + 12) % 12;
+        const want = degrees[degree];
+        // No tom menor o quinto grau aparece maior ou menor (E ou Em em Am).
+        const ok = want === quality || (minor && degree === 7 && quality === 'm');
+        score += want === undefined ? -1 : ok ? 1 : 0.25;
+      }
+      const first = found[0];
+      const last = found[found.length - 1];
+      if (first.root === tonic && first.quality === tonicQuality) score += 3;
+      if (last.root === tonic && last.quality === tonicQuality) score += 3;
+      if (!minor) score += 0.01; // empate: fica no maior
+      if (!best || score > best.score) best = { score, key: normalizeKey(NOTES_SHARP[tonic], minor)! };
+    }
+  }
+  return best?.key ?? null;
+}
+
+export type ImportedCifra = {
+  chordpro: string;
+  key: string | null;
+  keyFrom: 'tom' | 'acordes' | null;
+  title: string | null;
+  artist: string | null;
+};
+
+const NOISE = [
+  /^\s*(afinação|capotraste|capo)\b/i,
+  /composição de|essa informação está errada|nos avise/i,
+  /^\s*(cifra club|exibir cifra|cifra\s*:|favoritar|imprimir|auto ?rolagem|tutorial|simplificar|ver mais|versões|dicionário de acordes)/i,
+];
+const TAB_HEADER = /^\s*\[\s*tab\b/i;
+const TAB_LINE = /^\s*[A-Ga-g][#b]?\s*\|.*-/;
+const TOM_LINE = /^\s*[Tt][Oo][Mm]\s*:\s*([A-G](?:#|b)?)(m(?!aj))?/;
+const SHAPE = /forma dos acordes no tom de\s*([A-G](?:#|b)?)(m(?!aj))?/i;
+
+/**
+ * Lê uma cifra colada (do Cifra Club ou outro site): tira o que não é música,
+ * converte para ChordPro e descobre o tom ("Tom: G" na cifra ou pelos acordes).
+ */
+export function importCifra(source: string): ImportedCifra {
+  let lines = source.replace(/\r\n?/g, '\n').replace(/ /g, ' ').split('\n');
+
+  // Tom escrito na cifra. Com capotraste, vale o tom da forma dos acordes (que é o que está escrito).
+  let key: string | null = null;
+  let tomAt = -1;
+  lines.forEach((l, i) => {
+    const shape = SHAPE.exec(l);
+    if (shape) key = normalizeKey(shape[1], !!shape[2]);
+    const tom = TOM_LINE.exec(l);
+    if (tom && tomAt < 0) {
+      tomAt = i;
+      if (!key) key = normalizeKey(tom[1], !!tom[2]);
+    }
+  });
+  if (!key) {
+    const directive = /\{\s*key\s*:\s*([A-G](?:#|b)?)(m(?!aj))?/i.exec(source);
+    if (directive) key = normalizeKey(directive[1], !!directive[2]);
+  }
+  const fromText = key !== null;
+
+  // Nome e artista: as linhas de texto antes do "Tom:", no começo da cifra.
+  let title: string | null = null;
+  let artist: string | null = null;
+  if (tomAt >= 0) {
+    const before = lines.slice(0, tomAt).map((l) => l.trim()).filter(Boolean);
+    if (before.length <= 3 && before.every((l) => !isChordLine(l) && !sectionLabel(l))) {
+      title = before[0] ?? null;
+      artist = before[1] ?? null;
+      lines = lines.slice(tomAt + 1);
+    }
+  }
+
+  // Tira tablaturas, a linha do tom e os textos do site.
+  const kept: string[] = [];
+  let inTab = false;
+  for (const l of lines) {
+    if (TAB_HEADER.test(l)) {
+      inTab = true;
+      continue;
+    }
+    if (TAB_LINE.test(l)) continue;
+    if (inTab) {
+      if (!l.trim()) continue;
+      inTab = false;
+    }
+    if (TOM_LINE.test(l) || SHAPE.test(l) || NOISE.some((r) => r.test(l))) continue;
+    kept.push(l.replace(/\s+$/, ''));
+  }
+  const body = kept.join('\n').replace(/\n{3,}/g, '\n\n').replace(/^\n+|\n+$/g, '');
+
+  const chordpro = looksLikeChordsOverLyrics(body) ? chordsOverLyricsToChordPro(body) : body;
+  if (!key) key = guessKey(chordpro);
+  return { chordpro, key, keyFrom: fromText ? 'tom' : key ? 'acordes' : null, title, artist };
 }

@@ -7,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { BottomSheet, Button, Card, Chip, EmptyState, Glow, Icon, IconButton, Notice, Skeleton, Text, TextField } from '@/components/ui';
 import { songKeys, songsApi } from '@/features/songs/api';
 import { ChordSheet } from '@/features/songs/ChordSheet';
-import { chordsOverLyricsToChordPro, KEYS, looksLikeChordsOverLyrics } from '@/features/songs/chordpro';
+import { importCifra, KEYS, looksLikeChordsOverLyrics, splitKey } from '@/features/songs/chordpro';
 import { LinkImport } from '@/features/songs/LinkImport';
 import type { SongDetail, SongInput, SongLookup } from '@/features/songs/types';
 import { ApiError } from '@/lib/api';
@@ -70,6 +70,9 @@ export default function EditarMusica() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [confirmClose, setConfirmClose] = useState(false);
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState('');
+  const [keyNotice, setKeyNotice] = useState<string | null>(null);
 
   const existing = useQuery({ queryKey: songKeys.detail(editId ?? 0), queryFn: () => songsApi.get(editId!), enabled: !!editId });
   const tagList = useQuery({ queryKey: songKeys.tags, queryFn: songsApi.tags });
@@ -118,6 +121,34 @@ export default function EditarMusica() {
   };
   const allTags = [...new Set([...(tagList.data?.data ?? []), ...form.tags])];
   const showConvert = looksLikeChordsOverLyrics(form.chordpro);
+
+  // Cifra colada (Cifra Club ou outro site): converte, acha o tom e, se estiver vazio, o nome e o artista.
+  const applyCifra = (text: string) => {
+    const r = importCifra(text);
+    setForm((f) => ({
+      ...f,
+      chordpro: r.chordpro,
+      title: f.title.trim() ? f.title : (r.title ?? f.title),
+      artist: f.artist.trim() ? f.artist : (r.artist ?? f.artist),
+      ...(r.key ? splitKey(r.key) : {}),
+    }));
+    setDirty(true);
+    setKeyNotice(
+      r.key
+        ? `Cifra convertida. Tom original: ${r.key} (${r.keyFrom === 'tom' ? 'escrito na cifra' : 'descoberto pelos acordes'}). Confira acima.`
+        : 'Cifra convertida. Não deu para descobrir o tom: escolha o tom original acima.',
+    );
+  };
+  const onCifraChange = (v: string) => {
+    // Colou uma cifra inteira de uma vez: já converte sozinho.
+    if (v.length - form.chordpro.length > 80 && looksLikeChordsOverLyrics(v)) applyCifra(v);
+    else set('chordpro', v);
+  };
+  const confirmPaste = () => {
+    if (pasteText.trim()) applyCifra(pasteText);
+    setPasteOpen(false);
+    setPasteText('');
+  };
 
   const save = async () => {
     const duration = parseDuration(form.duration);
@@ -278,12 +309,19 @@ export default function EditarMusica() {
               <Text variant="fieldLabel" color="dim">
                 Cifra
               </Text>
+              <Card style={styles.convert}>
+                <Text variant="bodySm" color="inkSoft">
+                  Copie a cifra inteira no Cifra Club (ou outro site) e cole aqui. Os acordes e o tom original entram sozinhos.
+                </Text>
+                <Button label="Colar cifra" onPress={() => setPasteOpen(true)} />
+              </Card>
+              {!!keyNotice && <Notice message={keyNotice} />}
               <Text variant="meta" color="dim">
-                Escreva o acorde entre colchetes antes da sílaba e marque as partes com chaves. Ex.: {EXAMPLE.replace('\n', ' · ')}
+                Ou escreva o acorde entre colchetes antes da sílaba e marque as partes com chaves. Ex.: {EXAMPLE.replace('\n', ' · ')}
               </Text>
               <TextInput
                 value={form.chordpro}
-                onChangeText={(v) => set('chordpro', v)}
+                onChangeText={onCifraChange}
                 multiline
                 accessibilityLabel="Cifra"
                 placeholder={EXAMPLE}
@@ -305,7 +343,7 @@ export default function EditarMusica() {
                   <Text variant="bodySm" color="inkSoft">
                     Parece uma cifra com os acordes em cima da letra. Quer converter para o formato do Ministre?
                   </Text>
-                  <Button label="Converter cifra" variant="secondary" onPress={() => set('chordpro', chordsOverLyricsToChordPro(form.chordpro))} />
+                  <Button label="Converter cifra" variant="secondary" onPress={() => applyCifra(form.chordpro)} />
                 </Card>
               )}
             </View>
@@ -328,6 +366,36 @@ export default function EditarMusica() {
           <Button label={editId ? 'Salvar alterações' : 'Salvar música'} onPress={save} loading={saving} disabled={!loaded} />
         </View>
       </KeyboardAvoidingView>
+
+      <BottomSheet visible={pasteOpen} onClose={() => setPasteOpen(false)} title="Colar cifra" scroll>
+        <Text variant="bodySm" color="inkSoft">
+          No site da cifra, selecione do nome da música até o fim e copie. Cole aqui embaixo.
+        </Text>
+        <TextInput
+          value={pasteText}
+          onChangeText={setPasteText}
+          multiline
+          autoFocus
+          accessibilityLabel="Cifra para colar"
+          placeholder={'Tom: G\n\nG          D/F#\nComo um rio que desce o monte'}
+          placeholderTextColor={colors.tabInactive}
+          selectionColor={colors.orange}
+          autoCapitalize="none"
+          autoCorrect={false}
+          spellCheck={false}
+          textAlignVertical="top"
+          style={[styles.editor, styles.pasteBox]}
+        />
+        {!!form.chordpro.trim() && (
+          <Text variant="meta" color="dim">
+            A cifra colada substitui a letra que já está na música.
+          </Text>
+        )}
+        <View style={styles.sheetActions}>
+          <Button label="Usar esta cifra" onPress={confirmPaste} disabled={!pasteText.trim()} />
+          <Button label="Cancelar" variant="secondary" onPress={() => setPasteOpen(false)} />
+        </View>
+      </BottomSheet>
 
       <BottomSheet visible={confirmClose} onClose={() => setConfirmClose(false)} title="Descartar as alterações?">
         <Text variant="bodySm" color="inkSoft">
@@ -366,6 +434,7 @@ const styles = StyleSheet.create({
     outlineStyle: 'none',
   } as object,
   convert: { gap: space.md },
+  pasteBox: { minHeight: 260, marginTop: space.md },
   footer: { paddingHorizontal: space.lg, paddingTop: space.sm, paddingBottom: space.lg, gap: space.sm },
   sheetActions: { gap: space.sm, marginTop: space.lg },
 });
