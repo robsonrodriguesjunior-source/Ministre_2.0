@@ -3,8 +3,8 @@
 
   TESTE (padrão, não toca na produção): abre o backup, sobe um MariaDB temporário separado (porta 3399),
   importa e compara tabela por tabela com o banco de produção. Depois apaga tudo o que criou.
-    powershell -ExecutionPolicy Bypass -File C:\ministre\scripts\backup\restore-db.ps1
-    ... -Backup C:\ministre-backups\ministre_2026-11-15_0400.zip    (um arquivo específico)
+    powershell -ExecutionPolicy Bypass -File C:\Ministre\producao\scripts\backup\restore-db.ps1
+    ... -Backup C:\Ministre\backups\ministre_2026-11-15_0400.zip    (um arquivo específico)
     ... -FromCloud                                                   (baixa o mais recente do OneDrive)
 
   PRODUÇÃO (substitui os dados atuais pelos do backup; antes faz um backup de segurança):
@@ -15,16 +15,16 @@ param(
   [switch]$FromCloud,
   [switch]$Production,
   [string]$Confirm,
-  [string]$Root = 'C:\ministre'
+  [string]$Root = 'C:\Ministre\producao'
 )
 
 $ErrorActionPreference = 'Stop'
-$backups = 'C:\ministre-backups'
+$backups = 'C:\Ministre\backups'
 $passwordFile = Join-Path $backups 'backup-password.txt'
-$php = 'C:\php83\php.exe'
+$php = 'C:\Ministre\php83\php.exe'
 $mysqlBin = 'C:\xampp\mysql\bin'
-$rclone = 'C:\FiveMBackupCenter_v2.1_Premium_UI\FiveMBackupCenter_v2.1_Premium_UI\bin\rclone.exe'
-$rcloneConf = 'C:\FiveMBackupCenter_v2.1_Premium_UI\FiveMBackupCenter_v2.1_Premium_UI\config\rclone.conf'
+$rclone = 'C:\BackupCenter\bin\rclone.exe'
+$rcloneConf = 'C:\BackupCenter\config\rclone.conf'
 $cloud = 'onedrive:Ministre/Backups'
 $api = Join-Path $Root 'apps\api'
 $zipTool = Join-Path $Root 'scripts\backup\zip.php'

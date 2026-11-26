@@ -1,25 +1,25 @@
 ﻿<#
   Publica o Ministre na VPS a partir do GitHub (seção 9.1 da especificação).
 
-  Produção fica em C:\ministre (clone do GitHub). Rode como Administrador:
-    powershell -ExecutionPolicy Bypass -File C:\ministre\scripts\deploy.ps1
+  Produção fica em C:\Ministre\producao (clone do GitHub). Rode como Administrador:
+    powershell -ExecutionPolicy Bypass -File C:\Ministre\producao\scripts\deploy.ps1
   Opções:
     -SkipWeb   só a API
     -SkipApi   só o app web (app.ministreapp.com.br)
 
   Passos: git pull -> composer install --no-dev -> migrate --force -> caches -> reinicia a API
-          -> npm ci -> expo export (web) -> copia para C:\Sites\ministre\app -> confere se está no ar.
+          -> npm ci -> expo export (web) -> copia para C:\Ministre\publicado\app -> confere se está no ar.
 #>
 param([switch]$SkipWeb, [switch]$SkipApi)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$php = 'C:\php83\php.exe'
-$composer = 'C:\php83\composer.phar'
+$php = 'C:\Ministre\php83\php.exe'
+$composer = 'C:\Ministre\php83\composer.phar'
 $api = Join-Path $root 'apps\api'
 $mobile = Join-Path $root 'apps\mobile'
-$site = 'C:\Sites\ministre\app'
-$env:OPENSSL_CONF = 'C:\php83\extras\ssl\openssl.cnf' # assinatura dos avisos (Web Push)
+$site = 'C:\Ministre\publicado\app'
+$env:OPENSSL_CONF = 'C:\Ministre\php83\extras\ssl\openssl.cnf' # assinatura dos avisos (Web Push)
 
 function Step([string]$message) { Write-Host "`n==> $message" -ForegroundColor Cyan }
 function Run([string]$exe, [string[]]$argList) {
@@ -72,15 +72,15 @@ if (-not $SkipWeb) {
 }
 
 Step 'Publicando a pagina de download (ministreapp.com.br)'
-robocopy (Join-Path $root 'apps\site') 'C:\Sites\ministre\site' /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
+robocopy (Join-Path $root 'apps\site') 'C:\Ministre\publicado\site' /MIR /NFL /NDL /NJH /NJS /NP | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "Falhou ao copiar a pagina de download (robocopy $LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
 
-# App Android de teste (APK): fica fora do Git, em C:\Android\builds\Ministre.apk (gerado na VPS).
-$apk = 'C:\Android\builds\Ministre.apk'
+# App Android de teste (APK): fica fora do Git, em C:\Ministre\android\builds\Ministre.apk (gerado na VPS).
+$apk = 'C:\Ministre\android\builds\Ministre.apk'
 if (Test-Path $apk) {
-  New-Item -ItemType Directory -Force 'C:\Sites\ministre\site\baixar' | Out-Null
-  Copy-Item $apk 'C:\Sites\ministre\site\baixar\Ministre.apk' -Force
+  New-Item -ItemType Directory -Force 'C:\Ministre\publicado\site\baixar' | Out-Null
+  Copy-Item $apk 'C:\Ministre\publicado\site\baixar\Ministre.apk' -Force
   Write-Host "    APK publicado em ministreapp.com.br/baixar/Ministre.apk"
 }
 
@@ -100,5 +100,5 @@ foreach ($url in @('https://api.ministreapp.com.br/api/v1/health', 'https://app.
     }
   }
 }
-if (-not $ok) { throw 'Publicado, mas algo nao respondeu. Veja C:\ministre\apps\api\storage\logs.' }
+if (-not $ok) { throw 'Publicado, mas algo nao respondeu. Veja C:\Ministre\producao\apps\api\storage\logs.' }
 Write-Host "`nPronto! Versao $(git -C $root rev-parse --short HEAD) no ar." -ForegroundColor Green

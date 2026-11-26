@@ -1,5 +1,5 @@
 // Assina o APK/AAB de produção com a chave do Ministre (fora do Git).
-// Lê C:\Android\keys\ministre-keystore.properties (ou o caminho em MINISTRE_SIGNING).
+// Lê C:\Ministre\android\keys\ministre-keystore.properties (ou o caminho em MINISTRE_SIGNING).
 // Sem esse arquivo, o build continua com a chave de teste (debug) do Expo.
 const { withAppBuildGradle } = require('expo/config-plugins');
 
@@ -13,7 +13,7 @@ module.exports = function withReleaseSigning(config) {
     const props = `
 ${MARK}
 def ministreSigning = new Properties()
-def ministreSigningFile = file(System.getenv('MINISTRE_SIGNING') ?: 'C:/Android/keys/ministre-keystore.properties')
+def ministreSigningFile = file(System.getenv('MINISTRE_SIGNING') ?: 'C:/Ministre/android/keys/ministre-keystore.properties')
 if (ministreSigningFile.exists()) { ministreSigningFile.withInputStream { ministreSigning.load(it) } }
 `;
     g = g.replace(/^android\s*\{/m, (m) => `${props}\n${m}`);

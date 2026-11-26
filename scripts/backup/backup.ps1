@@ -2,24 +2,24 @@
   Backup diário do Ministre (seção 9.2 da especificação). Tarefa do Windows "Ministre Backup", todo dia às 4h.
 
   1. Copia o banco (mysqldump), as fotos enviadas (storage/app/public) e a configuração (.env);
-  2. junta tudo num .zip criptografado com AES-256 (senha em C:\ministre-backups\backup-password.txt,
+  2. junta tudo num .zip criptografado com AES-256 (senha em C:\Ministre\backups\backup-password.txt,
      fora do repositório) — abre no 7-Zip ou WinRAR com a mesma senha;
   3. confere se o arquivo abre e não está corrompido;
-  4. guarda 30 dias em C:\ministre-backups e envia uma cópia para o OneDrive (Ministre/Backups, 90 dias);
-  5. registra o resultado em C:\ministre-backups\backup.log; se falhar, avisa o administrador por e-mail.
+  4. guarda 30 dias em C:\Ministre\backups e envia uma cópia para o OneDrive (Ministre/Backups, 90 dias);
+  5. registra o resultado em C:\Ministre\backups\backup.log; se falhar, avisa o administrador por e-mail.
 
   Nunca sobe nada sem criptografia: são dados pessoais (LGPD).
 #>
-param([string]$Root = 'C:\ministre')
+param([string]$Root = 'C:\Ministre\producao')
 
 $ErrorActionPreference = 'Stop'
-$backups = 'C:\ministre-backups'
+$backups = 'C:\Ministre\backups'
 $passwordFile = Join-Path $backups 'backup-password.txt'
 $log = Join-Path $backups 'backup.log'
-$php = 'C:\php83\php.exe'
+$php = 'C:\Ministre\php83\php.exe'
 $mysqlBin = 'C:\xampp\mysql\bin'
-$rclone = 'C:\FiveMBackupCenter_v2.1_Premium_UI\FiveMBackupCenter_v2.1_Premium_UI\bin\rclone.exe'
-$rcloneConf = 'C:\FiveMBackupCenter_v2.1_Premium_UI\FiveMBackupCenter_v2.1_Premium_UI\config\rclone.conf'
+$rclone = 'C:\BackupCenter\bin\rclone.exe'
+$rcloneConf = 'C:\BackupCenter\config\rclone.conf'
 $cloud = 'onedrive:Ministre/Backups'
 $api = Join-Path $Root 'apps\api'
 $zipTool = Join-Path $Root 'scripts\backup\zip.php'

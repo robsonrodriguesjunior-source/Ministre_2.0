@@ -1,23 +1,23 @@
 ﻿<#
   Gera o APK de teste do Android (Ministre) na VPS.
 
-  Por que numa pasta curta (C:\mb)? As ferramentas de C++ do Android não aceitam caminhos com
-  mais de 260 letras, e a pasta do projeto já é longa. Então o app é copiado para C:\mb e
-  montado lá. O resultado vai para C:\Android\builds\Ministre.apk (o deploy.ps1 publica ele
+  Por que numa pasta curta (C:\Ministre\mb)? As ferramentas de C++ do Android não aceitam caminhos com
+  mais de 260 letras, e a pasta do projeto já é longa. Então o app é copiado para C:\Ministre\mb e
+  montado lá. O resultado vai para C:\Ministre\android\builds\Ministre.apk (o deploy.ps1 publica ele
   em ministreapp.com.br/baixar/Ministre.apk).
 
   Uso (PowerShell):
     powershell -ExecutionPolicy Bypass -File scripts\build-apk.ps1
-  Precisa de: Java 17 em C:\Android\jdk17, Android SDK em C:\Android\sdk e a chave em
-  C:\Android\keys\ministre-keystore.properties (sem a chave, sai assinado com a chave de teste).
+  Precisa de: Java 17 em C:\Ministre\android\jdk17, Android SDK em C:\Ministre\android\sdk e a chave em
+  C:\Ministre\android\keys\ministre-keystore.properties (sem a chave, sai assinado com a chave de teste).
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $src = Join-Path $root 'apps\mobile'
-$dst = 'C:\mb'
-$out = 'C:\Android\builds'
-$env:JAVA_HOME = 'C:\Android\jdk17'
-$env:ANDROID_HOME = 'C:\Android\sdk'
+$dst = 'C:\Ministre\mb'
+$out = 'C:\Ministre\android\builds'
+$env:JAVA_HOME = 'C:\Ministre\android\jdk17'
+$env:ANDROID_HOME = 'C:\Ministre\android\sdk'
 $env:CI = '1'
 
 function Step([string]$m) { Write-Host "`n==> $m" -ForegroundColor Cyan }
